@@ -108,7 +108,7 @@ function keepShape(players,minGap=2.35){
   if(d>0&&d<minGap){const push=(minGap-d)*.028,px=dx/d*push,pz=dz/d*push;a.position.x-=px;a.position.z-=pz;b.position.x+=px;b.position.z+=pz;}
  }
 }
-function kick(power){let dx=player.position.x-ball.position.x,dz=ball.position.z-player.position.z;let dir=new THREE.Vector3(dx*.18,0,-1).normalize();ballVel.copy(dir.multiplyScalar(power));ballVel.y=.12;toast(power>1.5?'تسديدة قوية!':'تمريرة!')}
+function kick(power){const dir=new THREE.Vector3(0,0,1).applyAxisAngle(new THREE.Vector3(0,1,0),player.rotation.y).normalize();ball.position.set(player.position.x+Math.sin(player.rotation.y)*.9,.43,player.position.z+Math.cos(player.rotation.y)*.9);ballVel.copy(dir.multiplyScalar(power));ballVel.y=power>1.5?.2:.08;toast(power>1.5?'تسديدة قوية!':'تمريرة!')}
 function passBall(){
  const choices=teammates.filter(p=>p!==player&&p!==passSwitchTarget);
  if(!choices.length){kick(.85);return}
@@ -172,7 +172,7 @@ if(mode==='match')$('clock').textContent=new Date(elapsed*1000).toISOString().sl
    if(options.length){const receiver=options[0];aiCarrier=receiver;aiActionTimer=1.8;toast('الفريق المنافس يمرّر الكرة!')}
    else if(carrier.position.z>20){ballVel.set(-carrier.position.x*.025,.12,.78);aiCarrier=null;aiActionTimer=2.5;toast('الفريق المنافس يسدّد!')}
   }else if(carrier.position.z>23&&aiActionTimer<=0){ballVel.set(-carrier.position.x*.025,.12,.78);aiCarrier=null;aiActionTimer=2.5;toast('الفريق المنافس يسدّد!')}
- }else if(dist<1.45&&ballVel.length()<.2){ball.position.x=THREE.MathUtils.lerp(ball.position.x,player.position.x,.14);ball.position.z=THREE.MathUtils.lerp(ball.position.z,player.position.z-1,.14)}
+ }else if(dist<1.9&&(!aiCarrier||player.position.distanceTo(ball.position)<1.2)){const forward=new THREE.Vector3(0,0,1).applyAxisAngle(new THREE.Vector3(0,1,0),player.rotation.y);const dribblePoint=player.position.clone().addScaledVector(forward,1.05);const control=keys.w||keys.a||keys.s||keys.d;ball.position.x=THREE.MathUtils.lerp(ball.position.x,dribblePoint.x,control?.28:.2);ball.position.z=THREE.MathUtils.lerp(ball.position.z,dribblePoint.z,control?.28:.2);ball.position.y=.43;if(control){ballVel.x=forward.x*(sprinting?.11:.055);ballVel.z=forward.z*(sprinting?.11:.055)}else ballVel.multiplyScalar(.65)}
  if(ball.position.z<-32.5&&Math.abs(ball.position.x)<3.8&&elapsed-lastGoal>2){home++;lastGoal=elapsed;resetBall();$('score').textContent='HOME '+home+' — '+away+' AWAY';toast('GOAL! هدف رائع ⚽')}if(ball.position.z>32.5&&Math.abs(ball.position.x)<3.8&&elapsed-lastGoal>2){away++;lastGoal=elapsed;resetBall();$('score').textContent='HOME '+home+' — '+away+' AWAY';toast('هدف للفريق الآخر')}
  camera.position.lerp(new THREE.Vector3(player.position.x+9,18,player.position.z+23),.075);camera.lookAt(player.position.x*.35,0,player.position.z-5);
  }if(scene){scene.traverse(o=>{if(o.isGroup&&o.userData?.mixer){const moving=o===player&&((keys.w||keys.a||keys.s||keys.d));const action=moving?(sprinting?o.userData.runClip:o.userData.walkClip):o.userData.idle;if(action&&o.userData.activeAction!==action){o.userData.mixer.stopAllAction();action.reset().play();o.userData.activeAction=action}o.userData.mixer.update(dt)}})}if(renderer)renderer.render(scene,camera)}
