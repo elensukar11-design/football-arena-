@@ -28,9 +28,9 @@ try{
 progress(12,'تهيئة محرك 3D…');
 const scene=new THREE.Scene();scene.background=new THREE.Color(0x8ab2c5);scene.fog=new THREE.Fog(0x8ab2c5,95,190);
 const camera=new THREE.PerspectiveCamera(43,innerWidth/innerHeight,.1,260);camera.position.set(0,43,69);camera.lookAt(0,0,0);
-const renderer=new THREE.WebGLRenderer({antialias:true,powerPreference:'high-performance'});renderer.setPixelRatio(Math.min(devicePixelRatio,1.8));renderer.setSize(innerWidth,innerHeight);renderer.shadowMap.enabled=true;renderer.shadowMap.type=THREE.PCFSoftShadowMap;renderer.outputColorSpace=THREE.SRGBColorSpace;renderer.toneMapping=THREE.ACESFilmicToneMapping;renderer.toneMappingExposure=1.15;document.body.appendChild(renderer.domElement);
+const renderer=new THREE.WebGLRenderer({antialias:true,powerPreference:'high-performance'});renderer.setPixelRatio(Math.min(devicePixelRatio,1.25));renderer.setSize(innerWidth,innerHeight);renderer.shadowMap.enabled=true;renderer.shadowMap.type=THREE.BasicShadowMap;renderer.outputColorSpace=THREE.SRGBColorSpace;renderer.toneMapping=THREE.ACESFilmicToneMapping;renderer.toneMappingExposure=1.15;document.body.appendChild(renderer.domElement);
 scene.add(new THREE.HemisphereLight(0xe5f4ff,0x31502b,2.0));
-const sun=new THREE.DirectionalLight(0xfff3dc,3.1);sun.position.set(-35,65,28);sun.castShadow=true;sun.shadow.mapSize.set(2048,2048);sun.shadow.camera.left=-65;sun.shadow.camera.right=65;sun.shadow.camera.top=65;sun.shadow.camera.bottom=-65;scene.add(sun);
+const sun=new THREE.DirectionalLight(0xfff3dc,3.1);sun.position.set(-35,65,28);sun.castShadow=true;sun.shadow.mapSize.set(1024,1024);sun.shadow.camera.left=-65;sun.shadow.camera.right=65;sun.shadow.camera.top=65;sun.shadow.camera.bottom=-65;scene.add(sun);
 progress(30,'إنشاء أرضية الملعب…');
 const mat=(color,roughness=1)=>new THREE.MeshStandardMaterial({color,roughness});
 const ground=new THREE.Mesh(new THREE.PlaneGeometry(220,220),mat(0x263b31));ground.rotation.x=-Math.PI/2;ground.position.y=-.16;ground.receiveShadow=true;scene.add(ground);
@@ -43,13 +43,25 @@ const circle=new THREE.Mesh(new THREE.RingGeometry(9.05,9.22,96),new THREE.MeshB
 function box(w,h,d,x,y,z,material){const o=new THREE.Mesh(new THREE.BoxGeometry(w,h,d),material);o.position.set(x,y,z);o.castShadow=true;o.receiveShadow=true;scene.add(o);return o}
 const standMat=mat(0x263747),seatMats=[0x526a7c,0x9d3440,0xc3cbd0,0x284c68];
 progress(48,'بناء المدرجات والجمهور…');
+const seatGeo=new THREE.BoxGeometry(1,.65,.85);
+const seatMaterials=seatMats.map(color=>mat(color));
+const seatInstances=seatMaterials.map(()=>new THREE.InstancedMesh(seatGeo,seatMaterials[0],2*9*58+2*8*35));
+const dummy=new THREE.Object3D();let seatIndex=0;
 for(const side of [-1,1]){
 const stand=box(82,13,13,0,7,side*61,standMat);stand.rotation.x=side*.13;
 for(let row=0;row<9;row++)for(let col=0;col<58;col++){
-const seat=new THREE.Mesh(new THREE.BoxGeometry(1.0,.65,.85),mat(seatMats[(row*7+col*3)%seatMats.length]));seat.position.set(-39+col*1.36,1.2+row*1.18,side*(54+row*.92));seat.rotation.x=side*.13;seat.castShadow=false;scene.add(seat);
+dummy.position.set(-39+col*1.36,1.2+row*1.18,side*(54+row*.92));dummy.rotation.set(side*.13,0,0);dummy.scale.set(1,1,1);dummy.updateMatrix();
+const materialIndex=(row*7+col*3)%seatMaterials.length;seatInstances[materialIndex].setMatrixAt(seatIndex++,dummy.matrix);
 }
 }
-for(const side of [-1,1]){box(13,12,82,side*43,6,0,standMat);for(let r=0;r<8;r++)for(let c=0;c<35;c++){const seat=new THREE.Mesh(new THREE.BoxGeometry(.8,.6,1),mat(seatMats[(r+c*2)%4]));seat.position.set(side*(37+r*.8),1+r*1.1,-39+c*2.3);scene.add(seat)}}
+for(const side of [-1,1]){
+box(13,12,82,side*43,6,0,standMat);
+for(let r=0;r<8;r++)for(let col=0;col<35;col++){
+dummy.position.set(side*(37+r*.8),1+r*1.1,-39+col*2.3);dummy.rotation.set(0,0,0);dummy.scale.set(.8,.92,1.15);dummy.updateMatrix();
+const materialIndex=(r+col*2)%seatMaterials.length;seatInstances[materialIndex].setMatrixAt(seatIndex++,dummy.matrix);
+}
+}
+for(let i=0;i<seatInstances.length;i++){seatInstances[i].count=seatIndex;seatInstances[i].castShadow=false;seatInstances[i].receiveShadow=false;scene.add(seatInstances[i]);}
 function goal(z,dir){const g=new THREE.Group();const white=mat(0xf2f5f1,.55);const post=new THREE.Mesh(new THREE.BoxGeometry(7.4,.22,.22),white);post.position.set(0,2.45,0);g.add(post);for(const x of [-3.6,3.6]){const p=new THREE.Mesh(new THREE.BoxGeometry(.22,4.9,.22),white);p.position.set(x,2.45,0);g.add(p)}const net=new THREE.Mesh(new THREE.BoxGeometry(7.2,4.8,3.5),new THREE.MeshBasicMaterial({color:0xe9f0f0,wireframe:true,transparent:true,opacity:.25}));net.position.set(0,2.4,dir*1.6);g.add(net);g.position.z=z;scene.add(g)}
 goal(-52.2,-1);goal(52.2,1);
 progress(65,'تحميل مجسّمات اللاعبين…');
