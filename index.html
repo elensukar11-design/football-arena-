@@ -110,7 +110,7 @@ function animate(){requestAnimationFrame(animate);let dt=Math.min(clock?clock.ge
   if(i===pressIndex&&pressDist<15){tx=ball.position.x;tz=ball.position.z-1.0}
   else if(ball.position.z<-5){tz+=Math.min(5,(-5-ball.position.z)*.12)}
   let v=new THREE.Vector3(tx-p.position.x,0,tz-p.position.z);
-  if(v.length()>.45){v.normalize();p.position.addScaledVector(v,(i===pressIndex?.075:.032)*dt*60);p.rotation.y=Math.atan2(v.x,v.z)}
+  if(v.length()>.45){v.normalize();p.position.addScaledVector(v,(i === pressIndex ? 0.075 : 0.032)*dt*60);p.rotation.y=Math.atan2(v.x,v.z)}
  }
  for(let i=0;i<teammates.length;i++){
   let p=teammates[i],tx=p.userData.homeX+player.position.x*.16,tz=p.userData.homeZ+(player.position.z-13)*.12;
