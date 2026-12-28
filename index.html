@@ -102,6 +102,12 @@ function stadium(){
  addEventListener('resize',resize);clock=new THREE.Clock();animate();
 }
 function resize(){if(!renderer)return;camera.aspect=innerWidth/innerHeight;camera.updateProjectionMatrix();renderer.setSize(innerWidth,innerHeight)}
+function keepShape(players,minGap=2.35){
+ for(let i=0;i<players.length;i++)for(let j=i+1;j<players.length;j++){
+  const a=players[i],b=players[j],dx=b.position.x-a.position.x,dz=b.position.z-a.position.z,d=Math.hypot(dx,dz);
+  if(d>0&&d<minGap){const push=(minGap-d)*.028,px=dx/d*push,pz=dz/d*push;a.position.x-=px;a.position.z-=pz;b.position.x+=px;b.position.z+=pz;}
+ }
+}
 function kick(power){let dx=player.position.x-ball.position.x,dz=ball.position.z-player.position.z;let dir=new THREE.Vector3(dx*.18,0,-1).normalize();ballVel.copy(dir.multiplyScalar(power));ballVel.y=.12;toast(power>1.5?'تسديدة قوية!':'تمريرة!')}
 function passBall(){
  const choices=teammates.filter(p=>p!==player&&p!==passSwitchTarget);
@@ -122,13 +128,24 @@ if(mode==='match')$('clock').textContent=new Date(elapsed*1000).toISOString().sl
  for(let i=0;i<opponents.length;i++){let d=opponents[i].position.distanceTo(ball.position);if(d<pressDist){pressDist=d;pressIndex=i}}
  for(let i=0;i<opponents.length;i++){
   let p=opponents[i],tx=p.userData.homeX,tz=p.userData.homeZ;
-  if(i===pressIndex&&pressDist<22){tx=ball.position.x;tz=ball.position.z-1.0}
+  // Defenders hold their lanes; midfielders and forwards step up in distinct channels.
+  if(p.userData.role==='left defender')tx-=Math.max(-2,Math.min(2,ball.position.x*.12));
+  if(p.userData.role==='right defender')tx+=Math.max(-2,Math.min(2,ball.position.x*.12));
+  if(p.userData.role==='midfielder')tz+=Math.max(-3,Math.min(3,(ball.position.z+8)*.10));
+  if(p.userData.role==='forward')tz+=Math.max(-2,Math.min(4,(ball.position.z+10)*.13));
+  if(i===pressIndex&&pressDist<18){tx=ball.position.x;tz=ball.position.z-1.15}
   else if(ball.position.z<-5){tz+=Math.min(5,(-5-ball.position.z)*.12)}
   let v=new THREE.Vector3(tx-p.position.x,0,tz-p.position.z);
   if(v.length()>.45){v.normalize();p.position.addScaledVector(v,(i === pressIndex ? 0.075 : 0.032)*dt*60);p.rotation.y=Math.atan2(v.x,v.z)}
  }
+ keepShape(opponents,2.8);keepShape(teammates.filter(p=>p!==player&&p!==passSwitchTarget),2.7);
  for(let i=0;i<teammates.length;i++){
-  let p=teammates[i];if(p===player||p===passSwitchTarget)continue;let tx=p.userData.homeX+player.position.x*.16,tz=p.userData.homeZ+(player.position.z-13)*.12;
+  let p=teammates[i];if(p===player||p===passSwitchTarget)continue;let tx=p.userData.homeX+player.position.x*.12,tz=p.userData.homeZ+(player.position.z-13)*.10;
+  // Support runs are role-based, so teammates spread into passing lanes instead of chasing the ball.
+  if(p.userData.role==='left defender')tx-=1.4;
+  if(p.userData.role==='right defender')tx+=1.4;
+  if(p.userData.role==='midfielder'){tx+=Math.sign(player.position.x-p.position.x)*1.1;tz-=1.8;}
+  if(p.userData.role==='forward'){tx+=Math.sign(player.position.x-p.position.x)*.7;tz-=3.2;}
   if(i===4&&ball.position.z<8)tz-=2;
   let v=new THREE.Vector3(tx-p.position.x,0,tz-p.position.z);
   if(v.length()>.6){v.normalize();p.position.addScaledVector(v,.043*dt*60);p.rotation.y=Math.atan2(v.x,v.z)}
@@ -149,8 +166,12 @@ if(mode==='match')$('clock').textContent=new Date(elapsed*1000).toISOString().sl
   let carrier=aiCarrier;let goalX=0,goalZ=30;let toward=new THREE.Vector3(goalX-carrier.position.x,0,goalZ-carrier.position.z).normalize();
   carrier.position.addScaledVector(toward,.052*dt*60);carrier.rotation.y=Math.atan2(toward.x,toward.z);
   ball.position.x=THREE.MathUtils.lerp(ball.position.x,carrier.position.x,.32);ball.position.z=THREE.MathUtils.lerp(ball.position.z,carrier.position.z+1,.32);ball.position.y=.43;ballVel.set(0,0,0);
-  if(carrier.position.z>20&&aiActionTimer<=0){ballVel.set(-carrier.position.x*.025,.12,.78);aiCarrier=null;aiActionTimer=2.5;toast('الفريق المنافس يسدّد!')}
   if(player.position.distanceTo(ball.position)<1.35&&aiActionTimer<=0){aiCarrier=null;aiActionTimer=1.1;toast('استعدتِ الكرة!')}
+  else if(aiActionTimer<=0&&player.position.distanceTo(carrier.position)<6){
+   const options=opponents.filter(p=>p!==carrier&&p.position.z>carrier.position.z+2&&Math.abs(p.position.x-carrier.position.x)<13).sort((a,b)=>a.position.distanceTo(carrier.position)-b.position.distanceTo(carrier.position));
+   if(options.length){const receiver=options[0];aiCarrier=receiver;aiActionTimer=1.8;toast('الفريق المنافس يمرّر الكرة!')}
+   else if(carrier.position.z>20){ballVel.set(-carrier.position.x*.025,.12,.78);aiCarrier=null;aiActionTimer=2.5;toast('الفريق المنافس يسدّد!')}
+  }else if(carrier.position.z>23&&aiActionTimer<=0){ballVel.set(-carrier.position.x*.025,.12,.78);aiCarrier=null;aiActionTimer=2.5;toast('الفريق المنافس يسدّد!')}
  }else if(dist<1.45&&ballVel.length()<.2){ball.position.x=THREE.MathUtils.lerp(ball.position.x,player.position.x,.14);ball.position.z=THREE.MathUtils.lerp(ball.position.z,player.position.z-1,.14)}
  if(ball.position.z<-32.5&&Math.abs(ball.position.x)<3.8&&elapsed-lastGoal>2){home++;lastGoal=elapsed;resetBall();$('score').textContent='HOME '+home+' — '+away+' AWAY';toast('GOAL! هدف رائع ⚽')}if(ball.position.z>32.5&&Math.abs(ball.position.x)<3.8&&elapsed-lastGoal>2){away++;lastGoal=elapsed;resetBall();$('score').textContent='HOME '+home+' — '+away+' AWAY';toast('هدف للفريق الآخر')}
  camera.position.lerp(new THREE.Vector3(player.position.x+9,18,player.position.z+23),.075);camera.lookAt(player.position.x*.35,0,player.position.z-5);
