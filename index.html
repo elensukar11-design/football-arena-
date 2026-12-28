@@ -34,27 +34,36 @@
 <script type="importmap">{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js"}}</script>
 <script type="module">
 import * as THREE from 'https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js';
-import { GLTFLoader } from 'https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/loaders/GLTFLoader.js';
-import { clone } from 'https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/utils/SkeletonUtils.js';
 let scene,camera,renderer,clock,player,ball,opponents=[],teammates=[],keys={},running=false,paused=false,mode='match',elapsed=0,home=0,away=0,ballVel=new THREE.Vector3(),sprinting=false,lastGoal=0;
 const $=id=>document.getElementById(id);
 function toast(t){$('toast').textContent=t;$('toast').style.opacity=1;clearTimeout(toast.timer);toast.timer=setTimeout(()=>$('toast').style.opacity=0,1700)}
 function mat(c,r=.7,m=0){return new THREE.MeshStandardMaterial({color:c,roughness:r,metalness:m})}
 function box(parent,w,h,d,material,x,y,z){let o=new THREE.Mesh(new THREE.BoxGeometry(w,h,d),material);o.position.set(x,y,z);o.castShadow=true;o.receiveShadow=true;parent.add(o);return o}
 function sphere(parent,r,material,x,y,z){let o=new THREE.Mesh(new THREE.SphereGeometry(r,20,16),material);o.position.set(x,y,z);o.castShadow=true;parent.add(o);return o}
-const modelLoader=new GLTFLoader();
-let homeFootballer=null, awayFootballer=null;
-const footballerReady=Promise.all([
- // Direct CDN GLB files (not the Mint download-page URLs).
- modelLoader.loadAsync('https://cdn.mint.gg/owned-artifacts/f8e3a85c67d0aeec016a7f5951b5f1f8b0e2f8665fe1ca0ecccb8a28505b272c').catch(e=>{console.error('Home footballer GLB failed',e);return null}),
- modelLoader.loadAsync('https://cdn.mint.gg/owned-artifacts/97c7675426b0ce816c1d765f52471dc2794e4121867de06f6d932cf68023d166').catch(e=>{console.error('Away footballer GLB failed',e);return null})
-]).then(([home,away])=>{homeFootballer=home?.scene||null;awayFootballer=away?.scene||homeFootballer;if(!homeFootballer)toast('تعذّر تحميل موديل اللاعبين — افحصي اتصال الإنترنت');});
+let homeFootballer=null, awayFootballer=null, cloneModel=null, modelsStarted=false;
+let footballerReady=Promise.resolve();
+async function loadFootballerModels(){
+ try{
+  const [{GLTFLoader},{clone}]=await Promise.all([
+   import('https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/loaders/GLTFLoader.js'),
+   import('https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/utils/SkeletonUtils.js')
+  ]);
+  cloneModel=clone;
+  const loader=new GLTFLoader();
+  const [home,away]=await Promise.all([
+   loader.loadAsync('https://cdn.mint.gg/owned-artifacts/f8e3a85c67d0aeec016a7f5951b5f1f8b0e2f8665fe1ca0ecccb8a28505b272c').catch(e=>{console.error('Home footballer GLB failed',e);return null}),
+   loader.loadAsync('https://cdn.mint.gg/owned-artifacts/97c7675426b0ce816c1d765f52471dc2794e4121867de06f6d932cf68023d166').catch(e=>{console.error('Away footballer GLB failed',e);return null})
+  ]);
+  homeFootballer=home?.scene||null;awayFootballer=away?.scene||homeFootballer;
+  if(!homeFootballer)toast('تعذّر تحميل موديل اللاعبين — افحصي اتصال الإنترنت');
+ }catch(e){console.error('Player model modules failed',e);toast('تعذّر تحميل موديلات اللاعبين');}
+}
 function makePlayer(x,z,shirt,shortColor=0x172334){
  const root=new THREE.Group();root.position.set(x,0,z);
  root.userData={phase:Math.random()*6,team:shirt===0xd94b42?'away':'home'};
  scene.add(root);
  footballerReady.then(()=>{if(!root.parent)return;const source=(root.userData.team==='away'?awayFootballer:homeFootballer)||homeFootballer||awayFootballer;if(!source)return;
-  const model=clone(source);const bounds=new THREE.Box3().setFromObject(model);const size=bounds.getSize(new THREE.Vector3());const center=bounds.getCenter(new THREE.Vector3());const scale=2.05/Math.max(size.y,.01);
+  const model=cloneModel(source);const bounds=new THREE.Box3().setFromObject(model);const size=bounds.getSize(new THREE.Vector3());const center=bounds.getCenter(new THREE.Vector3());const scale=2.05/Math.max(size.y,.01);
   model.scale.setScalar(scale);model.position.set(-center.x*scale,-bounds.min.y*scale,-center.z*scale);
   model.traverse(o=>{if(o.isMesh){o.castShadow=true;o.receiveShadow=true;if(o.material){o.material=o.material.clone();o.material.roughness=.78}}});
   root.add(model);root.userData.model=model;
@@ -97,7 +106,7 @@ function animate(){requestAnimationFrame(animate);let dt=Math.min(clock?clock.ge
  camera.position.lerp(new THREE.Vector3(player.position.x+9,18,player.position.z+23),.075);camera.lookAt(player.position.x*.35,0,player.position.z-5);
  }if(scene){scene.traverse(o=>{if(o.isGroup&&o.userData?.mixer){const moving=o===player&&((keys.w||keys.a||keys.s||keys.d));const action=moving?(sprinting?o.userData.runClip:o.userData.walkClip):o.userData.idle;if(action&&o.userData.activeAction!==action){o.userData.mixer.stopAllAction();action.reset().play();o.userData.activeAction=action}o.userData.mixer.update(dt)}})}if(renderer)renderer.render(scene,camera)}
 function resetBall(){ball.position.set(0,.43,0);ballVel.set(0,0,0);player.position.set(0,13,0)}
-function start(which){mode=which;home=away=0;elapsed=0;running=true;paused=false;$('menu').style.display='none';$('hud').style.display='block';$('controls').style.display='flex';$('topbuttons').style.display='flex';$('score').textContent='HOME 0 — 0 AWAY';$('clock').textContent='00:00 • '+(mode==='match'?'MATCH':'TRAINING');$('hint').textContent=mode==='match'?'مباراة ودّية — تحرّك ومرّر وسدّد':'وضع التمرين — تدرّب على الحركة والتمرير والتسديد';if(!renderer)stadium();else{document.querySelector('canvas')?.remove();renderer=null;scene=null;stadium()}}
+function start(which){if(!modelsStarted){modelsStarted=true;footballerReady=loadFootballerModels()}mode=which;home=away=0;elapsed=0;running=true;paused=false;$('menu').style.display='none';$('hud').style.display='block';$('controls').style.display='flex';$('topbuttons').style.display='flex';$('score').textContent='HOME 0 — 0 AWAY';$('clock').textContent='00:00 • '+(mode==='match'?'MATCH':'TRAINING');$('hint').textContent=mode==='match'?'مباراة ودّية — تحرّك ومرّر وسدّد':'وضع التمرين — تدرّب على الحركة والتمرير والتسديد';if(!renderer)stadium();else{document.querySelector('canvas')?.remove();renderer=null;scene=null;stadium()}}
 $('match').onclick=()=>start('match');$('training').onclick=()=>start('training');$('settings').onclick=()=>toast('الجودة تلقائياً حسب جهازك — التحكم باللمس مفعّل');
 $('pause').onclick=()=>{paused=!paused;$('pause').textContent=paused?'متابعة':'إيقاف';toast(paused?'تم إيقاف اللعب':'رجعنا للمباراة')};
 $('home').onclick=()=>{running=false;paused=false;$('menu').style.display='grid';$('hud').style.display='none';$('controls').style.display='none';$('topbuttons').style.display='none';if(renderer){renderer.domElement.remove();renderer.dispose();renderer=null;scene=null}};
