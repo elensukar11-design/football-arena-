@@ -92,6 +92,7 @@ function animate(){requestAnimationFrame(animate);let dt=Math.min(clock?clock.ge
  if(mode==='match'){
   let nearest=opponents.reduce((best,p)=>{let d=p.position.distanceTo(ball.position);return !best||d<best.d?{p,d}:best},null);
   if(!aiCarrier&&nearest&&nearest.d<1.8&&ballVel.length()<.42){aiCarrier=nearest.p;toast('الفريق المنافس أخذ الكرة!');}
+  if(aiCarrier&&player.position.distanceTo(aiCarrier.position)<1.75){aiCarrier=null;ballVel.set(0,0,0);toast('استعدتي الكرة! ⚽');}
   if(aiCarrier){
    let goalDir=new THREE.Vector3(-aiCarrier.position.x*.025,0,1).normalize();
    aiCarrier.position.addScaledVector(goalDir,.075*dt*60);aiCarrier.rotation.y=Math.atan2(goalDir.x,goalDir.z);
@@ -104,7 +105,7 @@ function animate(){requestAnimationFrame(animate);let dt=Math.min(clock?clock.ge
   for(let p of teammates){let vec=new THREE.Vector3(player.position.x-p.position.x,0,player.position.z-p.position.z);if(vec.length()>5){vec.normalize();p.position.addScaledVector(vec,.032*dt*60)}}
   // Goalkeepers track the ball laterally and block shots near their goal.
   for(const [keeper,goalZ,defendsHome] of [[homeKeeper,30.2,true],[awayKeeper,-30.2,false]]){
-   if(!keeper)continue;let wanted=THREE.MathUtils.clamp(ball.position.x,-3.1,3.1);keeper.position.x=THREE.MathUtils.lerp(keeper.position.x,wanted,.09);keeper.position.z=goalZ;
+   if(!keeper)continue;let wanted=THREE.MathUtils.clamp(ball.position.x,-3.1,3.1);keeper.position.x=THREE.MathUtils.lerp(keeper.position.x,wanted,.09);keeper.position.z=goalZ;keeper.rotation.z=THREE.MathUtils.lerp(keeper.rotation.z,THREE.MathUtils.clamp((ball.position.x-keeper.position.x)*-.09,-.35,.35),.12);
    const incoming=defendsHome?(ball.position.z>27&&ballVel.z>0):(ball.position.z< -27&&ballVel.z<0);
    if(incoming&&Math.abs(ball.position.x-keeper.position.x)<3.25&&ball.position.y<2.8){ballVel.z=defendsHome?-Math.abs(ballVel.z)*.72:Math.abs(ballVel.z)*.72;ballVel.x+=(ball.position.x-keeper.position.x)*.12;ballVel.y=.22;ball.position.z=defendsHome?27:-27;aiCarrier=null;toast(defendsHome?'حارسنا صدّ الكرة! 🧤':'حارس الخصم تصدّى! 🧤');}
   }
