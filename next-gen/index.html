@@ -46,12 +46,12 @@ progress(48,'بناء المدرجات والجمهور…');
 const seatGeo=new THREE.BoxGeometry(1,.65,.85);
 const seatMaterials=seatMats.map(color=>mat(color));
 const seatInstances=seatMaterials.map(()=>new THREE.InstancedMesh(seatGeo,seatMaterials[0],2*9*58+2*8*35));
-const dummy=new THREE.Object3D();let seatIndex=0;
+const dummy=new THREE.Object3D();const seatCounts=seatMaterials.map(()=>0);
 for(const side of [-1,1]){
 const stand=box(82,13,13,0,7,side*61,standMat);stand.rotation.x=side*.13;
 for(let row=0;row<9;row++)for(let col=0;col<58;col++){
 dummy.position.set(-39+col*1.36,1.2+row*1.18,side*(54+row*.92));dummy.rotation.set(side*.13,0,0);dummy.scale.set(1,1,1);dummy.updateMatrix();
-const materialIndex=(row*7+col*3)%seatMaterials.length;seatInstances[materialIndex].setMatrixAt(seatIndex++,dummy.matrix);
+const materialIndex=(row*7+col*3)%seatMaterials.length;seatInstances[materialIndex].setMatrixAt(seatCounts[materialIndex]++,dummy.matrix);
 }
 }
 for(const side of [-1,1]){
@@ -61,7 +61,7 @@ dummy.position.set(side*(37+r*.8),1+r*1.1,-39+col*2.3);dummy.rotation.set(0,0,0)
 const materialIndex=(r+col*2)%seatMaterials.length;seatInstances[materialIndex].setMatrixAt(seatIndex++,dummy.matrix);
 }
 }
-for(let i=0;i<seatInstances.length;i++){seatInstances[i].count=seatIndex;seatInstances[i].castShadow=false;seatInstances[i].receiveShadow=false;scene.add(seatInstances[i]);}
+for(let i=0;i<seatInstances.length;i++){seatInstances[i].count=seatCounts[i];seatInstances[i].castShadow=false;seatInstances[i].receiveShadow=false;scene.add(seatInstances[i]);}
 function goal(z,dir){const g=new THREE.Group();const white=mat(0xf2f5f1,.55);const post=new THREE.Mesh(new THREE.BoxGeometry(7.4,.22,.22),white);post.position.set(0,2.45,0);g.add(post);for(const x of [-3.6,3.6]){const p=new THREE.Mesh(new THREE.BoxGeometry(.22,4.9,.22),white);p.position.set(x,2.45,0);g.add(p)}const net=new THREE.Mesh(new THREE.BoxGeometry(7.2,4.8,3.5),new THREE.MeshBasicMaterial({color:0xe9f0f0,wireframe:true,transparent:true,opacity:.25}));net.position.set(0,2.4,dir*1.6);g.add(net);g.position.z=z;scene.add(g)}
 goal(-52.2,-1);goal(52.2,1);
 progress(65,'تحميل مجسّمات اللاعبين…');
