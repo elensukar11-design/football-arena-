@@ -34,7 +34,7 @@
 <script type="importmap">{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js"}}</script>
 <script type="module">
 import * as THREE from 'https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js';
-let scene,camera,renderer,clock,player,ball,opponents=[],teammates=[],keys={},running=false,paused=false,mode='match',elapsed=0,home=0,away=0,ballVel=new THREE.Vector3(),sprinting=false,lastGoal=0;
+let scene,camera,renderer,clock,player,ball,opponents=[],teammates=[],keys={},running=false,paused=false,mode='match',elapsed=0,home=0,away=0,ballVel=new THREE.Vector3(),sprinting=false,lastGoal=0,aiCarrier=null,aiActionTimer=0;
 const $=id=>document.getElementById(id);
 function toast(t){$('toast').textContent=t;$('toast').style.opacity=1;clearTimeout(toast.timer);toast.timer=setTimeout(()=>$('toast').style.opacity=0,1700)}
 function mat(c,r=.7,m=0){return new THREE.MeshStandardMaterial({color:c,roughness:r,metalness:m})}
@@ -60,7 +60,7 @@ async function loadFootballerModels(){
 }
 function makePlayer(x,z,shirt,shortColor=0x172334){
  const root=new THREE.Group();root.position.set(x,0,z);
- root.userData={phase:Math.random()*6,team:shirt===0xd94b42?'away':'home'};
+ root.userData={phase:Math.random()*6,team:shirt===0xd94b42?'away':'home',homeX:x,homeZ:z,role:'field'};
  scene.add(root);
  footballerReady.then(()=>{if(!root.parent)return;const source=(root.userData.team==='away'?awayFootballer:homeFootballer)||homeFootballer||awayFootballer;if(!source)return;
   const model=cloneModel(source);const bounds=new THREE.Box3().setFromObject(model);const size=bounds.getSize(new THREE.Vector3());const center=bounds.getCenter(new THREE.Vector3());const scale=2.05/Math.max(size.y,.01);
@@ -88,9 +88,14 @@ function stadium(){
  for(let z of [-31,31]){let stand=new THREE.Mesh(new THREE.BoxGeometry(50,7,7),mat(0x1c2d40));stand.position.set(0,7,z);scene.add(stand);for(let i=0;i<45;i++){let dot=new THREE.Mesh(new THREE.SphereGeometry(.13,7,6),mat([0xffffff,0xe6c44c,0x5ca4db][i%3]));dot.position.set(-23+i*1.05,8,z);scene.add(dot)}}
  // Floodlight towers
  for(let x of [-29,29])for(let z of [-28,28]){let pole=new THREE.Mesh(new THREE.CylinderGeometry(.18,.3,17,10),mat(0x455564,.4,.6));pole.position.set(x,8.5,z);scene.add(pole);let lamp=new THREE.Mesh(new THREE.BoxGeometry(3,.5,.7),mat(0xeef7ff,.2));lamp.position.set(x,17,z);scene.add(lamp);let light=new THREE.PointLight(0xe8f5ff,18,42,2);light.position.set(x,16,z);scene.add(light)}
+ opponents=[];teammates=[];aiCarrier=null;aiActionTimer=1.2;
  player=makePlayer(0,13,0xe9edf4,0x14263d);
- if(mode==='match'){for(let i=0;i<5;i++){opponents.push(makePlayer((i-2)*5,-8-(i%2)*6,0xd94b42,0x18253a));teammates.push(makePlayer((i-2)*4,18+(i%2)*3,0x4d8fe5,0x18253a))}}
- else{for(let i=0;i<3;i++)opponents.push(makePlayer((i-1)*6,-12,0xd94b42,0x18253a))}
+ if(mode==='match'){
+  const awayShape=[[-13,-17,'left defender'],[0,-19,'center defender'],[13,-17,'right defender'],[-7,-7,'midfielder'],[7,-7,'forward']];
+  const homeShape=[[-13,21,'left defender'],[0,23,'center defender'],[13,21,'right defender'],[-7,10,'midfielder'],[7,8,'forward']];
+  awayShape.forEach(([x,z,role])=>{let p=makePlayer(x,z,0xd94b42,0x18253a);p.userData.role=role;opponents.push(p)});
+  homeShape.forEach(([x,z,role])=>{let p=makePlayer(x,z,0x4d8fe5,0x18253a);p.userData.role=role;teammates.push(p)});
+ }else{for(let i=0;i<3;i++){let p=makePlayer((i-1)*6,-12,0xd94b42,0x18253a);p.userData.role='training defender';opponents.push(p)}}
  ball=new THREE.Group();let b=new THREE.Mesh(new THREE.SphereGeometry(.42,28,20),mat(0xf6f5ee,.4));ball.add(b);let panels=new THREE.Mesh(new THREE.IcosahedronGeometry(.405,1),new THREE.MeshBasicMaterial({color:0x252a30,wireframe:true,transparent:true,opacity:.5}));ball.add(panels);ball.position.set(0,.43,8);scene.add(ball);
  addEventListener('resize',resize);clock=new THREE.Clock();animate();
 }
@@ -98,14 +103,36 @@ function resize(){if(!renderer)return;camera.aspect=innerWidth/innerHeight;camer
 function kick(power){let dx=player.position.x-ball.position.x,dz=ball.position.z-player.position.z;let dir=new THREE.Vector3(dx*.18,0,-1).normalize();ballVel.copy(dir.multiplyScalar(power));ballVel.y=.12;toast(power>1.5?'تسديدة قوية!':'تمريرة!')}
 function animate(){requestAnimationFrame(animate);let dt=Math.min(clock?clock.getDelta():.016,.04);if(running&&!paused){elapsed+=dt;if(mode==='match')$('clock').textContent=new Date(elapsed*1000).toISOString().slice(14,19)+' • MATCH';let dx=(keys.d?1:0)-(keys.a?1:0),dz=(keys.s?1:0)-(keys.w?1:0),move=new THREE.Vector3(dx,0,dz);if(move.lengthSq()>0){move.normalize();let speed=sprinting?.22:.145;player.position.addScaledVector(move,speed*(dt*60));player.rotation.y=Math.atan2(move.x,move.z);player.userData.phase+=dt*10;player.userData.legs?.forEach((l,i)=>l.rotation.x=Math.sin(player.userData.phase+i*Math.PI)*.65)}else player.userData.legs?.forEach(l=>l.rotation.x*=.8);
  player.position.x=THREE.MathUtils.clamp(player.position.x,-19,19);player.position.z=THREE.MathUtils.clamp(player.position.z,-30,30);
- for(let i=0;i<opponents.length;i++){let p=opponents[i],target=ball.position,vec=new THREE.Vector3(target.x-p.position.x,0,target.z-p.position.z);if(vec.length()>1.8){vec.normalize();p.position.addScaledVector(vec,.045*dt*60);p.rotation.y=Math.atan2(vec.x,vec.z)}}
- for(let p of teammates){let vec=new THREE.Vector3(player.position.x-p.position.x,0,player.position.z-p.position.z);if(vec.length()>5){vec.normalize();p.position.addScaledVector(vec,.025*dt*60)}}
+ let pressIndex=-1,pressDist=Infinity;
+ for(let i=0;i<opponents.length;i++){let d=opponents[i].position.distanceTo(ball.position);if(d<pressDist){pressDist=d;pressIndex=i}}
+ for(let i=0;i<opponents.length;i++){
+  let p=opponents[i],tx=p.userData.homeX,tz=p.userData.homeZ;
+  if(i===pressIndex&&pressDist<15){tx=ball.position.x;tz=ball.position.z-1.0}
+  else if(ball.position.z<-5){tz+=Math.min(5,(-5-ball.position.z)*.12)}
+  let v=new THREE.Vector3(tx-p.position.x,0,tz-p.position.z);
+  if(v.length()>.45){v.normalize();p.position.addScaledVector(v,(i===pressIndex?.075:.032)*dt*60);p.rotation.y=Math.atan2(v.x,v.z)}
+ }
+ for(let i=0;i<teammates.length;i++){
+  let p=teammates[i],tx=p.userData.homeX+player.position.x*.16,tz=p.userData.homeZ+(player.position.z-13)*.12;
+  if(i===4&&ball.position.z<8)tz-=2;
+  let v=new THREE.Vector3(tx-p.position.x,0,tz-p.position.z);
+  if(v.length()>.6){v.normalize();p.position.addScaledVector(v,.043*dt*60);p.rotation.y=Math.atan2(v.x,v.z)}
+ }
  ball.position.addScaledVector(ballVel,dt*60);ballVel.multiplyScalar(Math.pow(.975,dt*60));ballVel.y-=.009*dt*60;if(ball.position.y<.43){ball.position.y=.43;if(ballVel.y<0)ballVel.y*=-.35}ball.rotation.x+=ballVel.z*.04;ball.rotation.z-=ballVel.x*.04;
- let dist=ball.position.distanceTo(new THREE.Vector3(player.position.x,.43,player.position.z));if(dist<1.45&&ballVel.length()<.2){ball.position.x=THREE.MathUtils.lerp(ball.position.x,player.position.x,.14);ball.position.z=THREE.MathUtils.lerp(ball.position.z,player.position.z-1,.14)}
+ let dist=ball.position.distanceTo(new THREE.Vector3(player.position.x,.43,player.position.z));
+ aiActionTimer=Math.max(0,aiActionTimer-dt);
+ if(mode==='match'&&!aiCarrier&&pressIndex>=0&&pressDist<1.25&&dist>1.7&&aiActionTimer<=0){aiCarrier=opponents[pressIndex];aiActionTimer=1.0;toast('الفريق المنافس قطع الكرة!')}
+ if(aiCarrier){
+  let carrier=aiCarrier;let goalX=0,goalZ=30;let toward=new THREE.Vector3(goalX-carrier.position.x,0,goalZ-carrier.position.z).normalize();
+  carrier.position.addScaledVector(toward,.052*dt*60);carrier.rotation.y=Math.atan2(toward.x,toward.z);
+  ball.position.x=THREE.MathUtils.lerp(ball.position.x,carrier.position.x,.32);ball.position.z=THREE.MathUtils.lerp(ball.position.z,carrier.position.z+1,.32);ball.position.y=.43;ballVel.set(0,0,0);
+  if(carrier.position.z>20&&aiActionTimer<=0){ballVel.set(-carrier.position.x*.025,.12,.78);aiCarrier=null;aiActionTimer=2.5;toast('الفريق المنافس يسدّد!')}
+  if(dist<1.35&&aiActionTimer<=0){aiCarrier=null;aiActionTimer=1.1;toast('استعدتِ الكرة!')}
+ }else if(dist<1.45&&ballVel.length()<.2){ball.position.x=THREE.MathUtils.lerp(ball.position.x,player.position.x,.14);ball.position.z=THREE.MathUtils.lerp(ball.position.z,player.position.z-1,.14)}
  if(ball.position.z<-32.5&&Math.abs(ball.position.x)<3.8&&elapsed-lastGoal>2){home++;lastGoal=elapsed;resetBall();$('score').textContent='HOME '+home+' — '+away+' AWAY';toast('GOAL! هدف رائع ⚽')}if(ball.position.z>32.5&&Math.abs(ball.position.x)<3.8&&elapsed-lastGoal>2){away++;lastGoal=elapsed;resetBall();$('score').textContent='HOME '+home+' — '+away+' AWAY';toast('هدف للفريق الآخر')}
  camera.position.lerp(new THREE.Vector3(player.position.x+9,18,player.position.z+23),.075);camera.lookAt(player.position.x*.35,0,player.position.z-5);
  }if(scene){scene.traverse(o=>{if(o.isGroup&&o.userData?.mixer){const moving=o===player&&((keys.w||keys.a||keys.s||keys.d));const action=moving?(sprinting?o.userData.runClip:o.userData.walkClip):o.userData.idle;if(action&&o.userData.activeAction!==action){o.userData.mixer.stopAllAction();action.reset().play();o.userData.activeAction=action}o.userData.mixer.update(dt)}})}if(renderer)renderer.render(scene,camera)}
-function resetBall(){ball.position.set(0,.43,0);ballVel.set(0,0,0);player.position.set(0,13,0)}
+function resetBall(){ball.position.set(0,.43,0);ballVel.set(0,0,0);aiCarrier=null;aiActionTimer=1.4;player.position.set(0,13,0)}
 function start(which){if(!modelsStarted){modelsStarted=true;footballerReady=loadFootballerModels()}mode=which;home=away=0;elapsed=0;running=true;paused=false;$('menu').style.display='none';$('hud').style.display='block';$('controls').style.display='flex';$('topbuttons').style.display='flex';$('score').textContent='HOME 0 — 0 AWAY';$('clock').textContent='00:00 • '+(mode==='match'?'MATCH':'TRAINING');$('hint').textContent=mode==='match'?'مباراة ودّية — تحرّك ومرّر وسدّد':'وضع التمرين — تدرّب على الحركة والتمرير والتسديد';if(!renderer)stadium();else{document.querySelector('canvas')?.remove();renderer=null;scene=null;stadium()}}
 $('match').onclick=()=>start('match');$('training').onclick=()=>start('training');$('settings').onclick=()=>toast('الجودة تلقائياً حسب جهازك — التحكم باللمس مفعّل');
 $('pause').onclick=()=>{paused=!paused;$('pause').textContent=paused?'متابعة':'إيقاف';toast(paused?'تم إيقاف اللعب':'رجعنا للمباراة')};
