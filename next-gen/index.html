@@ -1,0 +1,69 @@
+<!doctype html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
+<title>Football Arena — Rebuild</title>
+<style>
+*{box-sizing:border-box}html,body{margin:0;width:100%;height:100%;overflow:hidden;background:#07111b;color:#fff;font-family:Arial,Tahoma,sans-serif}canvas{display:block}
+#loading{position:fixed;inset:0;z-index:5;display:grid;place-items:center;background:radial-gradient(ellipse at 50% 35%,#183d50,#06101a 70%);text-align:center;padding:24px}
+#loading h1{font-size:clamp(28px,7vw,52px);margin:0 0 12px;letter-spacing:-1px}#loading p{color:#b7cbd7;line-height:1.8;margin:0}#bar{height:5px;width:min(280px,70vw);background:#ffffff22;border-radius:9px;margin:22px auto;overflow:hidden}#fill{height:100%;width:0;background:#caff4a;transition:width .25s}
+#status{font-size:12px;color:#caff4a}#hud{position:fixed;z-index:2;top:14px;left:50%;transform:translateX(-50%);padding:9px 18px;border:1px solid #ffffff30;border-radius:14px;background:#07131edb;text-align:center;white-space:nowrap}#hud strong{color:#caff4a}
+#hint{position:fixed;bottom:14px;left:50%;transform:translateX(-50%);font-size:11px;color:#d8e5ec;background:#07131ec9;padding:8px 13px;border-radius:20px;white-space:nowrap}
+#error{display:none;color:#ffb6a8;font-size:12px;max-width:320px;margin:10px auto}
+</style>
+</head>
+<body>
+<div id="loading"><div><h1>FOOTBALL <span style="color:#caff4a">ARENA</span></h1><p>نبني الملعب الجديد من الصفر</p><div id="bar"><div id="fill"></div></div><div id="status">تحميل محرك 3D…</div><div id="error"></div></div></div>
+<div id="hud">HOME <strong>0 — 0</strong> AWAY</div><div id="hint">معاينة بناء الملعب — التحكم بالمباراة قيد التطوير</div>
+<script type="module">
+import * as THREE from 'https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js';
+import {GLTFLoader} from 'https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/loaders/GLTFLoader.js';
+const status=document.querySelector('#status'),fill=document.querySelector('#fill'),loading=document.querySelector('#loading'),errorBox=document.querySelector('#error');
+const progress=(n,s)=>{fill.style.width=n+'%';status.textContent=s};
+try{
+progress(12,'تهيئة محرك 3D…');
+const scene=new THREE.Scene();scene.background=new THREE.Color(0x8ab2c5);scene.fog=new THREE.Fog(0x8ab2c5,95,190);
+const camera=new THREE.PerspectiveCamera(43,innerWidth/innerHeight,.1,260);camera.position.set(0,43,69);camera.lookAt(0,0,0);
+const renderer=new THREE.WebGLRenderer({antialias:true,powerPreference:'high-performance'});renderer.setPixelRatio(Math.min(devicePixelRatio,1.8));renderer.setSize(innerWidth,innerHeight);renderer.shadowMap.enabled=true;renderer.shadowMap.type=THREE.PCFSoftShadowMap;renderer.outputColorSpace=THREE.SRGBColorSpace;renderer.toneMapping=THREE.ACESFilmicToneMapping;renderer.toneMappingExposure=1.15;document.body.appendChild(renderer.domElement);
+scene.add(new THREE.HemisphereLight(0xe5f4ff,0x31502b,2.0));
+const sun=new THREE.DirectionalLight(0xfff3dc,3.1);sun.position.set(-35,65,28);sun.castShadow=true;sun.shadow.mapSize.set(2048,2048);sun.shadow.camera.left=-65;sun.shadow.camera.right=65;sun.shadow.camera.top=65;sun.shadow.camera.bottom=-65;scene.add(sun);
+progress(30,'إنشاء أرضية الملعب…');
+const mat=(color,roughness=1)=>new THREE.MeshStandardMaterial({color,roughness});
+const ground=new THREE.Mesh(new THREE.PlaneGeometry(220,220),mat(0x263b31));ground.rotation.x=-Math.PI/2;ground.position.y=-.16;ground.receiveShadow=true;scene.add(ground);
+const field=new THREE.Group();scene.add(field);
+const grass=new THREE.Mesh(new THREE.PlaneGeometry(68,105),mat(0x287c42));grass.rotation.x=-Math.PI/2;grass.receiveShadow=true;field.add(grass);
+for(let i=0;i<10;i++){const stripe=new THREE.Mesh(new THREE.PlaneGeometry(68,10.5),new THREE.MeshStandardMaterial({color:i%2?0x287c42:0x328b49,roughness:1}));stripe.rotation.x=-Math.PI/2;stripe.position.set(0,.012,-47.25+i*10.5);field.add(stripe)}
+function line(w,h,x,z){const m=new THREE.Mesh(new THREE.PlaneGeometry(w,h),new THREE.MeshBasicMaterial({color:0xf4f4e8}));m.rotation.x=-Math.PI/2;m.position.set(x,.035,z);field.add(m)}
+line(68,.16,0,-52.4);line(68,.16,0,52.4);line(.16,105,-33.9,0);line(.16,105,33.9,0);line(68,.16,0,0);
+const circle=new THREE.Mesh(new THREE.RingGeometry(9.05,9.22,96),new THREE.MeshBasicMaterial({color:0xf4f4e8,side:THREE.DoubleSide}));circle.rotation.x=-Math.PI/2;circle.position.y=.04;field.add(circle);
+function box(w,h,d,x,y,z,material){const o=new THREE.Mesh(new THREE.BoxGeometry(w,h,d),material);o.position.set(x,y,z);o.castShadow=true;o.receiveShadow=true;scene.add(o);return o}
+const standMat=mat(0x263747),seatMats=[0x526a7c,0x9d3440,0xc3cbd0,0x284c68];
+progress(48,'بناء المدرجات والجمهور…');
+for(const side of [-1,1]){
+const stand=box(82,13,13,0,7,side*61,standMat);stand.rotation.x=side*.13;
+for(let row=0;row<9;row++)for(let col=0;col<58;col++){
+const seat=new THREE.Mesh(new THREE.BoxGeometry(1.0,.65,.85),mat(seatMats[(row*7+col*3)%seatMats.length]));seat.position.set(-39+col*1.36,1.2+row*1.18,side*(54+row*.92));seat.rotation.x=side*.13;seat.castShadow=false;scene.add(seat);
+}
+}
+for(const side of [-1,1]){box(13,12,82,side*43,6,0,standMat);for(let r=0;r<8;r++)for(let c=0;c<35;c++){const seat=new THREE.Mesh(new THREE.BoxGeometry(.8,.6,1),mat(seatMats[(r+c*2)%4]));seat.position.set(side*(37+r*.8),1+r*1.1,-39+c*2.3);scene.add(seat)}}
+function goal(z,dir){const g=new THREE.Group();const white=mat(0xf2f5f1,.55);const post=new THREE.Mesh(new THREE.BoxGeometry(7.4,.22,.22),white);post.position.set(0,2.45,0);g.add(post);for(const x of [-3.6,3.6]){const p=new THREE.Mesh(new THREE.BoxGeometry(.22,4.9,.22),white);p.position.set(x,2.45,0);g.add(p)}const net=new THREE.Mesh(new THREE.BoxGeometry(7.2,4.8,3.5),new THREE.MeshBasicMaterial({color:0xe9f0f0,wireframe:true,transparent:true,opacity:.25}));net.position.set(0,2.4,dir*1.6);g.add(net);g.position.z=z;scene.add(g)}
+goal(-52.2,-1);goal(52.2,1);
+progress(65,'تحميل مجسّمات اللاعبين…');
+const loader=new GLTFLoader();const mixerList=[];
+const models=[
+'https://cdn.mint.gg/owned-artifacts/f8e3a85c67d0aeec016a7f5951b5f1f8b0e2f8665fe1ca0ecccb8a28505b272c',
+'https://cdn.mint.gg/owned-artifacts/97c7675426b0ce816c1d765f52471dc2794e4121867de06f6d932cf68023d166'
+];
+function addFallback(x,z,color){const group=new THREE.Group();const body=new THREE.Mesh(new THREE.CapsuleGeometry(.48,1.05,5,10),mat(color,.75));body.position.y=1.15;body.castShadow=true;group.add(body);const head=new THREE.Mesh(new THREE.SphereGeometry(.3,16,12),mat(0xc99572));head.position.y=2.05;group.add(head);group.position.set(x,0,z);scene.add(group);return group}
+const positions=[[-8,8],[0,13],[8,8],[-15,23],[15,23],[-5,34],[5,34],[-8,-8],[0,-13],[8,-8],[-15,-23],[15,-23],[-5,-34],[5,-34]];
+for(let i=0;i<positions.length;i++){const [x,z]=positions[i],home=i<7;const root=addFallback(x,z,home?0xd52e42:0x244cbd);if(i===1||i===8){loader.load(models[home?0:1],gltf=>{root.clear();const model=gltf.scene;model.scale.setScalar(1.65);model.position.y=0;model.traverse(o=>{if(o.isMesh){o.castShadow=true;o.receiveShadow=true}});root.add(model);if(gltf.animations.length){const mixer=new THREE.AnimationMixer(model);const clip=gltf.animations.find(a=>/idle|stand/i.test(a.name))||gltf.animations[0];mixer.clipAction(clip).play();mixerList.push(mixer)}},undefined,()=>{});}}
+const ball=new THREE.Mesh(new THREE.SphereGeometry(.48,24,18),new THREE.MeshStandardMaterial({color:0xffffff,roughness:.35,metalness:.05}));ball.position.set(0,.5,0);ball.castShadow=true;scene.add(ball);
+progress(90,'إكمال الإضاءة والكاميرا…');
+const clock=new THREE.Clock();let t=0;
+function animate(){requestAnimationFrame(animate);const dt=Math.min(clock.getDelta(),.04);t+=dt;for(const m of mixerList)m.update(dt);camera.position.x=Math.sin(t*.055)*2.5;camera.lookAt(0,0,0);renderer.render(scene,camera)}
+animate();progress(100,'الملعب جاهز للمرحلة التالية');setTimeout(()=>loading.style.display='none',900);
+addEventListener('resize',()=>{camera.aspect=innerWidth/innerHeight;camera.updateProjectionMatrix();renderer.setSize(innerWidth,innerHeight);renderer.setPixelRatio(Math.min(devicePixelRatio,1.8))});
+}catch(e){console.error(e);errorBox.style.display='block';errorBox.textContent='تعذر تشغيل محرك 3D: '+e.message;status.textContent='فشل التحميل';}
+</script>
+</body></html>
