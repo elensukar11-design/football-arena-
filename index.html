@@ -42,13 +42,20 @@ function mat(c,r=.7,m=0){return new THREE.MeshStandardMaterial({color:c,roughnes
 function box(parent,w,h,d,material,x,y,z){let o=new THREE.Mesh(new THREE.BoxGeometry(w,h,d),material);o.position.set(x,y,z);o.castShadow=true;o.receiveShadow=true;parent.add(o);return o}
 function sphere(parent,r,material,x,y,z){let o=new THREE.Mesh(new THREE.SphereGeometry(r,20,16),material);o.position.set(x,y,z);o.castShadow=true;parent.add(o);return o}
 const modelLoader=new GLTFLoader();
-let footballerTemplate=null, modelLoadFailed=false;
-const footballerReady=modelLoader.loadAsync('https://threejs.org/examples/models/gltf/Soldier.glb').then(g=>{footballerTemplate=g.scene;return g;}).catch(e=>{modelLoadFailed=true;console.error('3D player model failed to load',e);return null;});
+let homeFootballer=null, awayFootballer=null;
+const footballerReady=Promise.all([
+ modelLoader.loadAsync('https://mint.gg/free-3d-models/download/soccer-player-character.glb').catch(e=>{console.error('Home footballer model failed',e);return null}),
+ modelLoader.loadAsync('https://mint.gg/free-3d-models/download/footballer-character.glb').catch(e=>{console.error('Away footballer model failed',e);return null})
+]).then(([home,away])=>{homeFootballer=home?.scene||null;awayFootballer=away?.scene||homeFootballer;});
 function makePlayer(x,z,shirt,shortColor=0x172334){
- const root=new THREE.Group();root.position.set(x,0,z);root.userData={phase:Math.random()*6,mixer:null,legs:[],torso:null};scene.add(root);
- footballerReady.then(g=>{if(!g||!root.parent)return;const model=clone(g.scene);model.scale.setScalar(1.12);model.position.y=0;
-  model.traverse(o=>{if(o.isMesh){o.castShadow=true;o.receiveShadow=true;if(o.material){const base=o.material;const m=base.clone();if(m.color){const original=m.color.clone();m.color.setHex(shirt);m.color.lerp(original,.22)}m.roughness=.78;o.material=m}}});
-  root.add(model);const mixer=new THREE.AnimationMixer(model);root.userData.mixer=mixer;const clips=g.animations||[];const idle=clips.find(c=>/idle/i.test(c.name));root.userData.idle=idle?mixer.clipAction(idle):null;if(root.userData.idle)root.userData.idle.play();root.userData.walkClip=clips.find(c=>/walk/i.test(c.name));root.userData.runClip=clips.find(c=>/run/i.test(c.name));root.userData.model=model;
+ const root=new THREE.Group();root.position.set(x,0,z);
+ root.userData={phase:Math.random()*6,team:shirt===0xd94b42?'away':'home'};
+ scene.add(root);
+ footballerReady.then(()=>{if(!root.parent)return;const source=root.userData.team==='away'?awayFootballer:homeFootballer;if(!source)return;
+  const model=clone(source);const bounds=new THREE.Box3().setFromObject(model);const size=bounds.getSize(new THREE.Vector3());const center=bounds.getCenter(new THREE.Vector3());const scale=2.05/Math.max(size.y,.01);
+  model.scale.setScalar(scale);model.position.set(-center.x*scale,-bounds.min.y*scale,-center.z*scale);
+  model.traverse(o=>{if(o.isMesh){o.castShadow=true;o.receiveShadow=true;if(o.material){o.material=o.material.clone();o.material.roughness=.78}}});
+  root.add(model);root.userData.model=model;
  });return root;
 }
 function stadium(){
