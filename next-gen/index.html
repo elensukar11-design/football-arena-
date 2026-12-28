@@ -58,7 +58,7 @@ for(const side of [-1,1]){
 box(13,12,82,side*43,6,0,standMat);
 for(let r=0;r<8;r++)for(let col=0;col<35;col++){
 dummy.position.set(side*(37+r*.8),1+r*1.1,-39+col*2.3);dummy.rotation.set(0,0,0);dummy.scale.set(.8,.92,1.15);dummy.updateMatrix();
-const materialIndex=(r+col*2)%seatMaterials.length;seatInstances[materialIndex].setMatrixAt(seatIndex++,dummy.matrix);
+const materialIndex=(r+col*2)%seatMaterials.length;seatInstances[materialIndex].setMatrixAt(seatCounts[materialIndex]++,dummy.matrix);
 }
 }
 for(let i=0;i<seatInstances.length;i++){seatInstances[i].count=seatCounts[i];seatInstances[i].castShadow=false;seatInstances[i].receiveShadow=false;scene.add(seatInstances[i]);}
